@@ -1,13 +1,16 @@
 // PPT Slides: FFGL source plugin for Resolume Arena (Windows x64).
 // Shows the PNG slides exported from PowerPoint, with Next / Previous / First.
+// The full Windows headers must come first: the SDK includes a trimmed windows.h.
+#ifdef _WIN32
+#include <windows.h>
+#include <objbase.h>
+#include <wincodec.h>
+#include <shlwapi.h>
+#endif
 #include <FFGLSDK.h>
 #include <string>
 #include <vector>
 #include <algorithm>
-#ifdef _WIN32
-#include <wincodec.h>
-#include <shlwapi.h>
-#endif
 using namespace ffglex;
 
 enum : unsigned int { PT_FOLDER, PT_NEXT, PT_PREV, PT_FIRST, PT_RELOAD, PT_COUNT };
