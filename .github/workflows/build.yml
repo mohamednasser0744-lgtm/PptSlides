@@ -1,0 +1,30 @@
+name: Build plugin
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: resolume/ffgl
+          ref: 5b6e07840277df9ec35a228b9eb067636316350f
+          path: ffgl
+      - name: Build DLL
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set "VS=%%i"
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat"
+          mkdir ffgl\PptSlides
+          copy PptSlides.cpp ffgl\PptSlides\
+          cd ffgl\PptSlides
+          cl /nologo /LD /MT /O2 /EHsc /utf-8 /DGLEW_STATIC /DWIN32 /D_WINDOWS /D_USRDLL /I..\source\lib /I..\deps\glew-2.1.0\include PptSlides.cpp ..\source\lib\FFGLSDK.cpp /Fe:PptSlides.dll /link /DEF:..\build\windows\FFGLPlugins.def ..\deps\glew-2.1.0\lib\Release\x64\glew32s.lib opengl32.lib user32.lib gdi32.lib ole32.lib windowscodecs.lib shlwapi.lib
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PptSlides
+          path: |
+            ffgl/PptSlides/PptSlides.dll
+            clicker.ahk
+          if-no-files-found: error
