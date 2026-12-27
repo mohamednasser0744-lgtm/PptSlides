@@ -27,23 +27,40 @@ static std::wstring Widen( const std::string& s )
 	return w;
 }
 
-// PNG files in the folder, sorted like Explorer (Slide2 before Slide10).
-static std::vector< std::wstring > ListSlides( const std::string& folder )
+// PNG / JPG files in the folder, sorted like Explorer (Slide2 before Slide10).
+// If the folder has none, look one level down: PowerPoint exports into a subfolder.
+static std::vector< std::wstring > ListIn( const std::wstring& dir, bool goDeeper )
 {
-	std::vector< std::wstring > files;
-	std::wstring dir = Widen( folder );
+	std::vector< std::wstring > files, subfolders;
 	WIN32_FIND_DATAW fd;
-	HANDLE h = FindFirstFileW( ( dir + L"\\*.png" ).c_str(), &fd );
+	HANDLE h = FindFirstFileW( ( dir + L"\\*" ).c_str(), &fd );
 	if( h == INVALID_HANDLE_VALUE )
 		return files;
 	do
-		files.push_back( dir + L"\\" + fd.cFileName );
-	while( FindNextFileW( h, &fd ) );
+	{
+		std::wstring name = fd.cFileName;
+		if( fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY )
+		{
+			if( name != L"." && name != L".." )
+				subfolders.push_back( dir + L"\\" + name );
+			continue;
+		}
+		const wchar_t* ext = PathFindExtensionW( fd.cFileName );
+		if( !_wcsicmp( ext, L".png" ) || !_wcsicmp( ext, L".jpg" ) || !_wcsicmp( ext, L".jpeg" ) )
+			files.push_back( dir + L"\\" + name );
+	} while( FindNextFileW( h, &fd ) );
 	FindClose( h );
-	std::sort( files.begin(), files.end(), []( const std::wstring& a, const std::wstring& b ) {
-		return StrCmpLogicalW( a.c_str(), b.c_str() ) < 0;
-	} );
+	auto natural = []( const std::wstring& a, const std::wstring& b ) { return StrCmpLogicalW( a.c_str(), b.c_str() ) < 0; };
+	std::sort( files.begin(), files.end(), natural );
+	std::sort( subfolders.begin(), subfolders.end(), natural );
+	for( size_t i = 0; goDeeper && files.empty() && i < subfolders.size(); ++i )
+		files = ListIn( subfolders[ i ], false );
 	return files;
+}
+
+static std::vector< std::wstring > ListSlides( const std::string& folder )
+{
+	return ListIn( Widen( folder ), true );
 }
 
 // Decode to premultiplied BGRA using the codecs built into Windows.
@@ -93,10 +110,16 @@ void main()
 static const char fragmentShaderCode[] = R"(#version 410 core
 uniform sampler2D Slide;
 uniform vec2 Scale;
+uniform vec4 Status; // alpha > 0: show an error colour
 in vec2 uv;
 out vec4 fragColor;
 void main()
 {
+	if( Status.a > 0.0 )
+	{
+		fragColor = Status;
+		return;
+	}
 	vec2 p = ( uv - 0.5 ) / Scale + 0.5;
 	if( p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 )
 		fragColor = vec4( 0.0 );
@@ -147,12 +170,12 @@ public:
 			width  = height = 0;
 		}
 		if( files.empty() )
-			return FF_SUCCESS;
+			return ShowStatus( 0.8f, 0.0f, 0.0f ); // red: no images found
 		index = (std::max)( 0, (std::min)( index, int( files.size() ) - 1 ) );
 		if( index != shown )
 			Upload();
 		if( width == 0 )
-			return FF_SUCCESS;
+			return ShowStatus( 0.9f, 0.7f, 0.0f ); // yellow: image could not be opened
 
 		GLint view[ 4 ];
 		glGetIntegerv( GL_VIEWPORT, view );
@@ -162,6 +185,7 @@ public:
 		glActiveTexture( GL_TEXTURE0 );
 		glBindTexture( GL_TEXTURE_2D, texture );
 		glUniform1i( shader.FindUniform( "Slide" ), 0 );
+		glUniform4f( shader.FindUniform( "Status" ), 0.0f, 0.0f, 0.0f, 0.0f );
 		glUniform2f( shader.FindUniform( "Scale" ), ratio < 1.0f ? ratio : 1.0f, ratio > 1.0f ? 1.0f / ratio : 1.0f );
 		quad.Draw();
 		glBindTexture( GL_TEXTURE_2D, 0 );
@@ -206,7 +230,7 @@ public:
 		next.erase( std::remove( next.begin(), next.end(), '"' ), next.end() );
 		while( !next.empty() && ( next.back() == '\\' || next.back() == ' ' ) )
 			next.pop_back();
-		if( next != folder )
+		if( !next.empty() && next != folder )
 		{
 			folder = next;
 			index  = 0;
@@ -221,6 +245,14 @@ public:
 	}
 
 private:
+	FFResult ShowStatus( float r, float g, float b )
+	{
+		ScopedShaderBinding shaderBinding( shader.GetGLID() );
+		glUniform4f( shader.FindUniform( "Status" ), r, g, b, 1.0f );
+		quad.Draw();
+		return FF_SUCCESS;
+	}
+
 	void Upload()
 	{
 		std::vector< unsigned char > px;
