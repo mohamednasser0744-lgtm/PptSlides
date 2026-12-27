@@ -1,6 +1,6 @@
 @echo off
 rem Run from "x64 Native Tools Command Prompt for VS 2022", inside ffgl\PptSlides
-cl /nologo /LD /MD /O2 /EHsc /std:c++17 /utf-8 /DGLEW_STATIC /DWIN32 /D_WINDOWS /D_USRDLL ^
+cl /nologo /LD /MD /O2 /EHsc /std:c++20 /utf-8 /DGLEW_STATIC /DWIN32 /D_WINDOWS /D_USRDLL ^
  /I..\source\lib /I..\deps\glew-2.1.0\include ^
  PptSlides.cpp ..\source\lib\FFGLSDK.cpp ^
  /Fe:PptSlides.dll /link /DEF:..\build\windows\FFGLPlugins.def ^

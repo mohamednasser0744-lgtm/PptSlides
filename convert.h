@@ -189,7 +189,7 @@ static std::vector< std::wstring > ConvertFile( const std::string& path, bool fo
 	}
 	catch( const _com_error& e )
 	{
-		WriteError( std::wstring( L"PowerPoint: " ) + e.ErrorMessage() + L" " + std::to_wstring( e.Error() ) );
+		WriteError( std::wstring( L"PowerPoint: error ") " + std::to_wstring( e.Error() ) );
 	}
 	catch( ... )
 	{
